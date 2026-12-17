@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DailyForecast, Location } from "../types/weather";
+import type { Location } from "../types/weather";
 import { fetchWeather, searchLocations } from "./weather";
 
 afterEach(() => vi.restoreAllMocks());
@@ -12,29 +12,6 @@ const location: Location = {
   country: "Brasil",
   country_code: "BR",
   admin1: "São Paulo",
-};
-
-const currentFixture = {
-  temperature_2m: 24,
-  apparent_temperature: 25,
-  weather_code: 1,
-  wind_speed_10m: 10,
-  relative_humidity_2m: 62,
-};
-
-const dailyFixture: DailyForecast = {
-  time: [
-    "2026-12-17",
-    "2026-12-18",
-    "2026-12-19",
-    "2026-12-20",
-    "2026-12-21",
-    "2026-12-22",
-    "2026-12-23",
-  ],
-  temperature_2m_max: [31, 29, 27, 25, 23, 21, 19],
-  temperature_2m_min: [20, 18, 16, 14, 12, 10, 8],
-  weather_code: [0, 3, 61, 80, 95, 2, 45],
 };
 
 describe("searchLocations", () => {
@@ -69,7 +46,7 @@ describe("searchLocations", () => {
 });
 
 describe("fetchWeather", () => {
-  it("CA2.1-CA2.4: retorna o clima atual da localização", async () => {
+  it("CA2.1-CA2.4: solicita somente o clima atual", async () => {
     const current = {
       temperature_2m: 24,
       apparent_temperature: 25,
@@ -80,13 +57,10 @@ describe("fetchWeather", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(
-        new Response(
-          JSON.stringify({ current, daily: dailyFixture }),
-          { status: 200 },
-        ),
+        new Response(JSON.stringify({ current }), { status: 200 }),
       );
 
-    await expect(fetchWeather(location)).resolves.toMatchObject({
+    await expect(fetchWeather(location)).resolves.toEqual({
       location,
       current,
     });
@@ -95,30 +69,6 @@ describe("fetchWeather", () => {
     expect(url.hostname).toBe("api.open-meteo.com");
     expect(url.searchParams.get("current")).toContain("temperature_2m");
     expect(url.searchParams.get("timezone")).toBe("auto");
-  });
-
-  it("CA5.1-CA5.3: solicita sete dias de máxima, mínima e WMO e os retorna alinhados", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({ current: currentFixture, daily: dailyFixture }),
-          { status: 200 },
-        ),
-      );
-
-    const result = await fetchWeather(location);
-
-    const url = new URL(fetchMock.mock.calls[0][0] as string);
-    expect(url.searchParams.get("forecast_days")).toBe("7");
-    expect(url.searchParams.get("daily")).toBe(
-      "temperature_2m_max,temperature_2m_min,weather_code",
-    );
-    expect(result.daily).toEqual(dailyFixture);
-    expect(result.daily.time).toHaveLength(7);
-    expect(result.daily.temperature_2m_max).toEqual([31, 29, 27, 25, 23, 21, 19]);
-    expect(result.daily.temperature_2m_min).toEqual([20, 18, 16, 14, 12, 10, 8]);
-    expect(result.daily.weather_code).toEqual([0, 3, 61, 80, 95, 2, 45]);
   });
 
   it("CA2.6: informa o status quando a consulta do clima falha", async () => {
